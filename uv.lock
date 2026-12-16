@@ -85,12 +85,14 @@ version = "0.1.0"
 source = { editable = "strands" }
 dependencies = [
     { name = "openai" },
+    { name = "requests" },
     { name = "strands-agents" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "openai", specifier = ">=1.59" },
+    { name = "requests", specifier = ">=2.32" },
     { name = "strands-agents", specifier = ">=1.0" },
 ]
 

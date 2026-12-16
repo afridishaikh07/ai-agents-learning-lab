@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import MarkdownRenderer from "@/components/chat/markdown-renderer";
 
 type ChatMessage = {
   id: string;
@@ -233,13 +234,18 @@ export default function Home() {
                   key={message.id}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-4 py-3 sm:max-w-[78%] ${
-                      message.role === "user"
-                        ? "rounded-br-md bg-indigo-600 text-white"
-                        : "rounded-bl-md bg-slate-100 text-slate-800"
-                    }`}
+                    className={`max-w-[88%] rounded-2xl px-4 py-3 sm:max-w-[78%] ${message.role === "user"
+                      ? "rounded-br-md bg-indigo-600 text-white"
+                      : "rounded-bl-md bg-slate-100 text-slate-800"
+                      }`}
                   >
-                    <p className="whitespace-pre-wrap text-sm leading-6">{message.text}</p>
+                    {message.role === "assistant" ? (
+                      <MarkdownRenderer content={message.text} />
+                    ) : (
+                      <p className="whitespace-pre-wrap text-sm leading-6">
+                        {message.text}
+                      </p>
+                    )}
                     {message.role === "assistant" && message.weatherAgentUsed && (
                       <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-800">
                         <span aria-hidden="true">☁</span>
@@ -281,6 +287,12 @@ export default function Home() {
                 id="chat-message"
                 maxLength={10_000}
                 onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder="Ask a question or check the weather in a city…"
                 rows={1}
                 value={draft}
@@ -299,10 +311,6 @@ export default function Home() {
             </p>
           </form>
         </section>
-
-        <footer className="py-5 text-center text-xs text-slate-400">
-          Built for learning multi-agent patterns with Strands Agents SDK
-        </footer>
       </div>
     </main>
   );

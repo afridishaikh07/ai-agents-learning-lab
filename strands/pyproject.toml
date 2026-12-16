@@ -5,6 +5,7 @@ description = "Strands Agents implementation for AI Agents Learning Lab"
 requires-python = ">=3.11"
 dependencies = [
     "openai>=1.59",
+    "requests>=2.32",
     "strands-agents>=1.0",
 ]
 
