@@ -1,0 +1,309 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useRef, useState } from "react";
+
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  weatherAgentUsed?: boolean;
+};
+
+type StrandsChatResponse = {
+  framework: "strands";
+  response: string;
+  thread_id: string;
+  metadata: {
+    supervisor_agent: boolean;
+    weather_agent_used: boolean;
+  };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isChatResponse(value: unknown): value is StrandsChatResponse {
+  if (!isRecord(value) || !isRecord(value.metadata)) {
+    return false;
+  }
+
+  return (
+    value.framework === "strands" &&
+    typeof value.response === "string" &&
+    typeof value.thread_id === "string" &&
+    typeof value.metadata.supervisor_agent === "boolean" &&
+    typeof value.metadata.weather_agent_used === "boolean"
+  );
+}
+
+function getApiError(value: unknown): string | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  return typeof value.detail === "string" ? value.detail : undefined;
+}
+
+export default function Home() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading]);
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = draft.trim();
+    if (!message || isLoading) {
+      return;
+    }
+
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      text: message,
+    };
+    setMessages((currentMessages) => [...currentMessages, userMessage]);
+    setDraft("");
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Set NEXT_PUBLIC_API_BASE_URL to connect to the API.");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/v1/strands/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message,
+          ...(threadId ? { thread_id: threadId } : {}),
+        }),
+      });
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error("The API returned an unreadable response.");
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          getApiError(payload) ?? `The API request failed (${response.status}).`,
+        );
+      }
+      if (!isChatResponse(payload)) {
+        throw new Error("The API response did not match the Strands chat contract.");
+      }
+
+      setThreadId(payload.thread_id);
+      setMessages((currentMessages) => [
+        ...currentMessages,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: payload.response,
+          weatherAgentUsed: payload.metadata.weather_agent_used,
+        },
+      ]);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Something went wrong while contacting the API.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  function startNewConversation() {
+    setMessages([]);
+    setError(null);
+    setThreadId(null);
+  }
+
+  return (
+    <main className="min-h-screen bg-[#f5f7fb] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-5xl flex-col">
+        <header className="mb-10 flex items-center justify-between">
+          <Link className="flex items-center gap-3" href="/" aria-label="AI Agents Lab home">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white shadow-sm">
+              A
+            </span>
+            <span>
+              <span className="block text-sm font-semibold tracking-tight">AI Agents Lab</span>
+              <span className="block text-xs text-slate-500">Multi-agent weather demo</span>
+            </span>
+          </Link>
+          <div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 sm:flex">
+            <span className="size-2 rounded-full bg-emerald-500" />
+            Strands supervisor
+          </div>
+        </header>
+
+        <section className="mb-6">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-indigo-600">
+            Agent orchestration
+          </p>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+                Ask the supervisor
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
+                General questions get a direct answer. Ask about current weather
+                in a city and the supervisor can hand it to its weather specialist.
+              </p>
+            </div>
+            <button
+              className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              type="button"
+              onClick={startNewConversation}
+              disabled={isLoading || (messages.length === 0 && threadId === null)}
+            >
+              New conversation
+            </button>
+          </div>
+        </section>
+
+        <section
+          aria-label="Strands chat"
+          className="flex min-h-[30rem] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_60px_-40px_rgba(15,23,42,0.35)]"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+            <div className="flex items-center gap-3">
+              <div className="flex size-9 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
+                ✦
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Supervisor chat</h2>
+                <p className="text-xs text-slate-500">
+                  {threadId ? "Conversation context is active" : "Start a conversation"}
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+              Groq · Strands
+            </span>
+          </div>
+
+          <div
+            aria-live="polite"
+            className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-6 sm:px-6"
+          >
+            {messages.length === 0 ? (
+              <div className="m-auto w-full max-w-xl py-8 text-center">
+                <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-indigo-50 text-xl text-indigo-700">
+                  ✦
+                </div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  What would you like to know?
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  Try a general question, or ask for current weather in a city such as Anand.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {["What is an AI agent?", "What is the weather in Anand?"].map((suggestion) => (
+                    <button
+                      className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                      key={suggestion}
+                      onClick={() => setDraft(suggestion)}
+                      type="button"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((message) => (
+                <article
+                  className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                  key={message.id}
+                >
+                  <div
+                    className={`max-w-[88%] rounded-2xl px-4 py-3 sm:max-w-[78%] ${
+                      message.role === "user"
+                        ? "rounded-br-md bg-indigo-600 text-white"
+                        : "rounded-bl-md bg-slate-100 text-slate-800"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap text-sm leading-6">{message.text}</p>
+                    {message.role === "assistant" && message.weatherAgentUsed && (
+                      <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-800">
+                        <span aria-hidden="true">☁</span>
+                        Weather Agent used
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
+
+            {isLoading && (
+              <div className="flex justify-start" role="status" aria-label="Waiting for supervisor">
+                <div className="flex items-center gap-3 rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-sm text-slate-600">
+                  <span className="size-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+                  Supervisor is thinking…
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {error && (
+            <div
+              className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-6"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+
+          <form className="border-t border-slate-100 p-4 sm:p-5" onSubmit={sendMessage}>
+            <label className="sr-only" htmlFor="chat-message">
+              Message the supervisor
+            </label>
+            <div className="flex items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100">
+              <textarea
+                className="max-h-36 min-h-11 flex-1 resize-y bg-transparent px-2 py-2 text-sm leading-5 text-slate-900 outline-none placeholder:text-slate-400"
+                id="chat-message"
+                maxLength={10_000}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="Ask a question or check the weather in a city…"
+                rows={1}
+                value={draft}
+              />
+              <button
+                className="flex h-10 shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
+                disabled={!draft.trim() || isLoading}
+                type="submit"
+              >
+                {isLoading ? "Sending" : "Send"}
+                <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+            <p className="mt-2 px-1 text-[11px] text-slate-400">
+              Weather data comes from Open-Meteo. The browser never receives your Groq API key.
+            </p>
+          </form>
+        </section>
+
+        <footer className="py-5 text-center text-xs text-slate-400">
+          Built for learning multi-agent patterns with Strands Agents SDK
+        </footer>
+      </div>
+    </main>
+  );
+}
