@@ -1,0 +1,16 @@
+[tool.uv.workspace]
+members = [
+    "backend",
+    "common",
+    "langgraph",
+    "strands",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.9",
+]
