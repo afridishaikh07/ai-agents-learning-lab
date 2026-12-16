@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import MarkdownRenderer from "@/components/chat/markdown-renderer";
+
+type Framework = "strands" | "langgraph";
 
 type ChatMessage = {
   id: string;
@@ -11,8 +13,15 @@ type ChatMessage = {
   weatherAgentUsed?: boolean;
 };
 
-type StrandsChatResponse = {
-  framework: "strands";
+type Conversation = {
+  messages: ChatMessage[];
+  threadId: string | null;
+};
+
+type FrameworkConversations = Record<Framework, Conversation>;
+
+type FrameworkChatResponse = {
+  framework: Framework;
   response: string;
   thread_id: string;
   metadata: {
@@ -21,17 +30,32 @@ type StrandsChatResponse = {
   };
 };
 
+const FRAMEWORKS: { id: Framework; label: string }[] = [
+  { id: "strands", label: "Strands" },
+  { id: "langgraph", label: "LangGraph" },
+];
+
+function createEmptyConversations(): FrameworkConversations {
+  return {
+    strands: { messages: [], threadId: null },
+    langgraph: { messages: [], threadId: null },
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isChatResponse(value: unknown): value is StrandsChatResponse {
+function isChatResponse(
+  value: unknown,
+  expectedFramework: Framework,
+): value is FrameworkChatResponse {
   if (!isRecord(value) || !isRecord(value.metadata)) {
     return false;
   }
 
   return (
-    value.framework === "strands" &&
+    value.framework === expectedFramework &&
     typeof value.response === "string" &&
     typeof value.thread_id === "string" &&
     typeof value.metadata.supervisor_agent === "boolean" &&
@@ -48,12 +72,21 @@ function getApiError(value: unknown): string | undefined {
 }
 
 export default function Home() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [framework, setFramework] = useState<Framework>("strands");
+  const [conversations, setConversations] = useState<FrameworkConversations>(
+    createEmptyConversations,
+  );
   const [draft, setDraft] = useState("");
-  const [threadId, setThreadId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeConversation = conversations[framework];
+  const { messages, threadId } = activeConversation;
+  const hasAnyConversation = FRAMEWORKS.some(
+    ({ id }) =>
+      conversations[id].messages.length > 0 ||
+      conversations[id].threadId !== null,
+  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -71,7 +104,13 @@ export default function Home() {
       role: "user",
       text: message,
     };
-    setMessages((currentMessages) => [...currentMessages, userMessage]);
+    setConversations((currentConversations) => ({
+      ...currentConversations,
+      [framework]: {
+        ...currentConversations[framework],
+        messages: [...currentConversations[framework].messages, userMessage],
+      },
+    }));
     setDraft("");
     setError(null);
     setIsLoading(true);
@@ -82,7 +121,7 @@ export default function Home() {
         throw new Error("Set NEXT_PUBLIC_API_BASE_URL to connect to the API.");
       }
 
-      const response = await fetch(`${apiBaseUrl}/api/v1/strands/chat`, {
+      const response = await fetch(`${apiBaseUrl}/api/v1/${framework}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -103,20 +142,25 @@ export default function Home() {
           getApiError(payload) ?? `The API request failed (${response.status}).`,
         );
       }
-      if (!isChatResponse(payload)) {
-        throw new Error("The API response did not match the Strands chat contract.");
+      if (!isChatResponse(payload, framework)) {
+        throw new Error(`The API response did not match the ${framework} chat contract.`);
       }
 
-      setThreadId(payload.thread_id);
-      setMessages((currentMessages) => [
-        ...currentMessages,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          text: payload.response,
-          weatherAgentUsed: payload.metadata.weather_agent_used,
+      setConversations((currentConversations) => ({
+        ...currentConversations,
+        [framework]: {
+          threadId: payload.thread_id,
+          messages: [
+            ...currentConversations[framework].messages,
+            {
+              id: crypto.randomUUID(),
+              role: "assistant",
+              text: payload.response,
+              weatherAgentUsed: payload.metadata.weather_agent_used,
+            },
+          ],
         },
-      ]);
+      }));
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -129,9 +173,18 @@ export default function Home() {
   }
 
   function startNewConversation() {
-    setMessages([]);
+    setConversations(createEmptyConversations());
+    setDraft("");
     setError(null);
-    setThreadId(null);
+  }
+
+  function selectFramework(nextFramework: Framework) {
+    if (isLoading || nextFramework === framework) {
+      return;
+    }
+    setFramework(nextFramework);
+    setDraft("");
+    setError(null);
   }
 
   return (
@@ -149,7 +202,7 @@ export default function Home() {
           </Link>
           <div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 sm:flex">
             <span className="size-2 rounded-full bg-emerald-500" />
-            Strands supervisor
+            {framework === "strands" ? "Strands supervisor" : "LangGraph supervisor"}
           </div>
         </header>
 
@@ -167,19 +220,43 @@ export default function Home() {
                 in a city and the supervisor can hand it to its weather specialist.
               </p>
             </div>
-            <button
-              className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              type="button"
-              onClick={startNewConversation}
-              disabled={isLoading || (messages.length === 0 && threadId === null)}
-            >
-              New conversation
-            </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  aria-label="Select framework"
+                  className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
+                  role="group"
+                >
+                  {FRAMEWORKS.map((option) => (
+                    <button
+                      aria-pressed={framework === option.id}
+                      className={`rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${
+                        framework === option.id
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                      disabled={isLoading}
+                      key={option.id}
+                      onClick={() => selectFramework(option.id)}
+                      type="button"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  type="button"
+                  onClick={startNewConversation}
+                  disabled={isLoading || !hasAnyConversation}
+                >
+                  New conversation
+                </button>
+              </div>
           </div>
         </section>
 
         <section
-          aria-label="Strands chat"
+          aria-label={`${framework} chat`}
           className="flex min-h-[30rem] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_60px_-40px_rgba(15,23,42,0.35)]"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
@@ -190,12 +267,14 @@ export default function Home() {
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Supervisor chat</h2>
                 <p className="text-xs text-slate-500">
-                  {threadId ? "Conversation context is active" : "Start a conversation"}
+                  {threadId
+                    ? `${framework === "strands" ? "Strands session" : "LangGraph checkpoint"} active`
+                    : `Start a ${framework === "strands" ? "Strands" : "LangGraph"} conversation`}
                 </p>
               </div>
             </div>
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-              Groq · Strands
+              Groq · {framework === "strands" ? "Strands" : "LangGraph"}
             </span>
           </div>
 

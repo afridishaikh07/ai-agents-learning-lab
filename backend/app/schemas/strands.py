@@ -2,56 +2,23 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from ai_agents_lab_common.schemas.chat import ChatMetadata, ChatRequest, ChatResponse
+from pydantic import BaseModel
+
+from app.schemas.agents import AgentDescriptor
 
 
-class StrandsChatRequest(BaseModel):
-    """User message and optional conversation identifier."""
-
-    message: str = Field(min_length=1, max_length=10_000)
-    thread_id: str | None = Field(default=None, min_length=1, max_length=128)
-
-    @field_validator("message")
-    @classmethod
-    def normalize_message(cls, message: str) -> str:
-        normalized_message = message.strip()
-        if not normalized_message:
-            raise ValueError("message must contain non-whitespace characters")
-        return normalized_message
-
-    @field_validator("thread_id")
-    @classmethod
-    def normalize_thread_id(cls, thread_id: str | None) -> str | None:
-        if thread_id is None:
-            return None
-        normalized_thread_id = thread_id.strip()
-        if not normalized_thread_id:
-            raise ValueError("thread_id must contain non-whitespace characters")
-        return normalized_thread_id
+class StrandsChatRequest(ChatRequest):
+    """Strands endpoint input using the shared chat contract."""
 
 
-class StrandsChatMetadata(BaseModel):
-    """Execution details for one successful Supervisor turn."""
-
-    supervisor_agent: bool
-    weather_agent_used: bool
+StrandsChatMetadata = ChatMetadata
 
 
-class StrandsChatResponse(BaseModel):
-    """Successful Strands chat response."""
+class StrandsChatResponse(ChatResponse):
+    """Successful Strands response using the shared chat contract."""
 
     framework: Literal["strands"] = "strands"
-    response: str
-    thread_id: str
-    metadata: StrandsChatMetadata
-
-
-class AgentDescriptor(BaseModel):
-    """Public description of an agent in this framework."""
-
-    id: str
-    role: str
-    description: str
 
 
 class StrandsAgentsResponse(BaseModel):

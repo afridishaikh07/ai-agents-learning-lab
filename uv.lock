@@ -55,6 +55,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -62,6 +63,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
     { name = "python-dotenv", specifier = ">=1.0" },
+    { name = "requests", specifier = ">=2.32" },
 ]
 
 [[package]]
@@ -69,12 +71,14 @@ name = "ai-agents-lab-langgraph"
 version = "0.1.0"
 source = { editable = "langgraph" }
 dependencies = [
+    { name = "ai-agents-lab-common" },
     { name = "langchain-groq" },
     { name = "langgraph" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "ai-agents-lab-common", editable = "common" },
     { name = "langchain-groq", specifier = ">=0.2" },
     { name = "langgraph", specifier = ">=0.2" },
 ]
@@ -84,15 +88,15 @@ name = "ai-agents-lab-strands"
 version = "0.1.0"
 source = { editable = "strands" }
 dependencies = [
+    { name = "ai-agents-lab-common" },
     { name = "openai" },
-    { name = "requests" },
     { name = "strands-agents" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "ai-agents-lab-common", editable = "common" },
     { name = "openai", specifier = ">=1.59" },
-    { name = "requests", specifier = ">=2.32" },
     { name = "strands-agents", specifier = ">=1.0" },
 ]
 

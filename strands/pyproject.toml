@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Strands Agents implementation for AI Agents Learning Lab"
 requires-python = ">=3.11"
 dependencies = [
+    "ai-agents-lab-common",
     "openai>=1.59",
-    "requests>=2.32",
     "strands-agents>=1.0",
 ]
 
@@ -15,6 +15,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai_agents_lab_strands"]
+
+[tool.uv.sources]
+ai-agents-lab-common = { workspace = true }
 
 [tool.uv]
 package = true

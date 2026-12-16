@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "LangGraph agent implementation for AI Agents Learning Lab"
 requires-python = ">=3.11"
 dependencies = [
+    "ai-agents-lab-common",
     "langgraph>=0.2",
     "langchain-groq>=0.2",
 ]
@@ -14,6 +15,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai_agents_lab_langgraph"]
+
+[tool.uv.sources]
+ai-agents-lab-common = { workspace = true }
 
 [tool.uv]
 package = true
