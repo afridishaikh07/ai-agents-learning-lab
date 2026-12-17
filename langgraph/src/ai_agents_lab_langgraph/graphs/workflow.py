@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from ai_agents_lab_langgraph.graphs.nodes import (
+    create_order_agent_node,
     create_supervisor_node,
     create_supervisor_response_node,
     create_weather_agent_node,
@@ -24,6 +25,7 @@ def create_supervisor_graph(
     builder = StateGraph(SupervisorState)
     builder.add_node("supervisor", create_supervisor_node(chat_model))
     builder.add_node("weather_agent", create_weather_agent_node(chat_model))
+    builder.add_node("order_agent", create_order_agent_node(chat_model))
     builder.add_node("supervisor_response", create_supervisor_response_node(chat_model))
     builder.add_edge(START, "supervisor")
     builder.add_conditional_edges(
@@ -31,9 +33,11 @@ def create_supervisor_graph(
         route_after_supervisor,
         {
             "weather_agent": "weather_agent",
+            "order_agent": "order_agent",
             "finish": END,
         },
     )
     builder.add_edge("weather_agent", "supervisor_response")
+    builder.add_edge("order_agent", "supervisor_response")
     builder.add_edge("supervisor_response", END)
     return builder.compile(checkpointer=checkpointer or MemorySaver())

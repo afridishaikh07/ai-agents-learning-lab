@@ -48,5 +48,6 @@ def chat_with_supervisor(
         metadata=ChatMetadata(
             supervisor_agent=True,
             weather_agent_used=result.weather_agent_used,
+            order_agent_used=result.order_agent_used,
         ),
     )

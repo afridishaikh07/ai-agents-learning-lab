@@ -25,6 +25,7 @@ class AgentChatResult:
 
     response: str
     weather_agent_used: bool
+    order_agent_used: bool
 
 
 class LangGraphAgentService:
@@ -49,6 +50,8 @@ class LangGraphAgentService:
                         "messages": [HumanMessage(content=message)],
                         "weather_agent_used": False,
                         "weather_result": None,
+                        "order_agent_used": False,
+                        "order_result": None,
                     },
                     config={"configurable": {"thread_id": thread_id}},
                 )
@@ -65,6 +68,7 @@ class LangGraphAgentService:
         return AgentChatResult(
             response=response,
             weather_agent_used=state.get("weather_agent_used") is True,
+            order_agent_used=state.get("order_agent_used") is True,
         )
 
     def close(self) -> None:

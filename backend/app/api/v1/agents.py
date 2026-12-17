@@ -1,5 +1,6 @@
 """Framework and agent discovery endpoint."""
 
+from ai_agents_lab_common.services.order_service import get_all_orders
 from fastapi import APIRouter
 
 from app.schemas.agents import (
@@ -9,6 +10,12 @@ from app.schemas.agents import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["agents"])
+
+
+@router.get("/orders")
+def list_orders() -> dict[str, object]:
+    """Return the order data used by the Order Agents."""
+    return {"orders": get_all_orders()}
 
 
 @router.get("/agents", response_model=FrameworkDiscoveryResponse)
@@ -54,6 +61,11 @@ def list_available_frameworks() -> FrameworkDiscoveryResponse:
                         id="weather_agent",
                         role="specialist",
                         description="Retrieves current weather using the shared Open-Meteo client.",
+                    ),
+                    AgentDescriptor(
+                        id="order_agent",
+                        role="specialist",
+                        description="Manages customer orders and updates their status.",
                     ),
                 ],
             ),

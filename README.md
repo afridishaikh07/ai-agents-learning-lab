@@ -1,10 +1,10 @@
 # AI Agents Learning Lab
 
-An educational monorepo for building and comparing the same supervisor-and-weather-specialist chat experience with **Strands Agents** and **LangGraph**. A Next.js interface sends requests to a FastAPI backend; the chosen framework coordinates a Groq-backed language model and, for current weather, a shared Open-Meteo client.
+An educational monorepo for building and comparing supervisor agents with Weather and Order specialists using **Strands Agents** and **LangGraph**. A Next.js interface sends requests to a FastAPI backend; the chosen framework coordinates Groq-backed language models, a shared Open-Meteo weather client, and a JSON-backed order service.
 
 The project is intended to make agent concepts concrete: compare an SDK-managed agent that chooses registered tools with a graph whose state, nodes, and routing are explicit in code.
 
-> **Implementation status:** Both framework chat endpoints, agent discovery, shared weather/configuration code, and the framework-switching UI are implemented. Conversation state is held in memory. Automated Python and frontend test suites, database-backed persistence, authentication, and deployment configuration are not currently implemented.
+> **Implementation status:** Both framework chat endpoints, agent discovery, shared weather and order services, and the framework-switching UI are implemented. The frontend includes specialist usage badges and an orders modal. Conversation state is held in memory. Automated Python and frontend test suites, database-backed persistence, authentication, and deployment configuration are not currently implemented.
 
 ## Contents
 
@@ -78,10 +78,14 @@ This tree lists the source and configuration files relevant to running and under
 │   ├── pyproject.toml
 │   └── src/ai_agents_lab_common/
 │       ├── config/settings.py       # shared Groq settings and defaults
+│       ├── data/
+│       │   └── orders.json          # JSON-backed order data
 │       ├── schemas/
 │       │   ├── chat.py              # shared HTTP chat contracts
 │       │   └── weather.py           # typed weather data/result models
-│       └── services/weather_client.py # shared Open-Meteo integration
+│       └── services/
+│           ├── order_service.py     # load and update order data
+│           └── weather_client.py    # shared Open-Meteo integration
 ├── docs/
 │   └── architecture.md              # earlier, high-level architecture note
 ├── frontend/
@@ -108,25 +112,33 @@ This tree lists the source and configuration files relevant to running and under
 │       │   ├── nodes.py             # supervisor/weather/final nodes
 │       │   └── workflow.py          # graph edges and compilation
 │       ├── prompts/
+│       │   ├── order_prompt.py
 │       │   ├── supervisor_prompt.py
 │       │   └── weather_prompt.py
 │       ├── services/
 │       │   ├── agent_service.py     # thread-scoped graph invocation
 │       │   └── model_factory.py     # ChatGroq creation
-│       └── tools/weather_routing.py # model-facing weather route schema
+│       └── tools/
+│           ├── order_api.py         # LangChain order-management tools
+│           ├── order_routing.py     # model-facing order route schema
+│           └── weather_routing.py   # model-facing weather route schema
 └── strands/
     ├── pyproject.toml
     └── src/ai_agents_lab_strands/
         ├── agents/
-        │   ├── supervisor_agent.py  # supervisor Agent and registered tool
+        │   ├── order_agent.py       # specialist Order Agent
+        │   ├── supervisor_agent.py  # supervisor Agent and registered tools
         │   └── weather_agent.py     # specialist Agent
         ├── prompts/
+        │   ├── order_prompt.py
         │   ├── supervisor_prompt.py
         │   └── weather_prompt.py
         ├── services/
         │   ├── agent_service.py     # per-thread Agent sessions and locks
         │   └── model_factory.py     # OpenAIModel configured for Groq
         └── tools/
+            ├── order_agent_tool.py  # supervisor-to-Order-Agent tool
+            ├── order_api_tool.py    # Order Agent data/action tools
             ├── weather_agent_tool.py # supervisor-to-agent tool
             └── weather_api_tool.py   # specialist-to-weather-data tool
 ```
@@ -232,12 +244,13 @@ Successful responses use the shared [`ChatResponse`](common/src/ai_agents_lab_co
   "thread_id": "<returned conversation id>",
   "metadata": {
     "supervisor_agent": true,
-    "weather_agent_used": true
+    "weather_agent_used": true,
+    "order_agent_used": false
   }
 }
 ```
 
-`framework` is either `strands` or `langgraph`. `weather_agent_used` is set from that request's execution path; it is not inferred from the user's wording. For a general question it is normally `false`. The Weather Agent badge in the UI is shown only when the backend reports `true`.
+`framework` is either `strands` or `langgraph`. `weather_agent_used` and `order_agent_used` are set from that request's execution path; they are not inferred from the user's wording. For a general question they are normally `false`. The frontend shows each specialist badge only when the backend reports that specialist was used.
 
 ## Strands implementation
 
@@ -258,8 +271,12 @@ The Groq SDK used by LangChain adds `/openai/v1` to its request path, so the Lan
 
 - [`agents/supervisor_agent.py`](strands/src/ai_agents_lab_strands/agents/supervisor_agent.py) creates `supervisor_agent` and registers `weather_agent_tool`.
 - [`agents/weather_agent.py`](strands/src/ai_agents_lab_strands/agents/weather_agent.py) creates `weather_agent` with the weather-focused system prompt and the `get_current_weather` tool.
+- [`agents/order_agent.py`](strands/src/ai_agents_lab_strands/agents/order_agent.py) creates `order_agent` with order-management tools.
+- [`tools/order_agent_tool.py`](strands/src/ai_agents_lab_strands/tools/order_agent_tool.py) delegates order requests to the specialist and records `order_agent_used`.
+- [`tools/order_api_tool.py`](strands/src/ai_agents_lab_strands/tools/order_api_tool.py) exposes JSON-backed order lookup and update actions.
 - [`prompts/supervisor_prompt.py`](strands/src/ai_agents_lab_strands/prompts/supervisor_prompt.py) tells the supervisor to answer general questions itself, delegate current weather, and not invent conditions.
 - [`prompts/weather_prompt.py`](strands/src/ai_agents_lab_strands/prompts/weather_prompt.py) requires weather claims to be grounded in tool results.
+- [`prompts/order_prompt.py`](strands/src/ai_agents_lab_strands/prompts/order_prompt.py) constrains order retrieval and mutation behavior.
 
 The actual delegation chain is:
 
@@ -302,12 +319,15 @@ LangGraph expresses the workflow as a directed graph over a typed state. The sup
 - `messages`: LangChain messages, combined with LangGraph's `add_messages` reducer.
 - `weather_agent_used`: whether the specialist path ran for the current request.
 - `weather_result`: structured weather lookup data for the current request, or `None`.
+- `order_agent_used`: whether the Order Agent path ran for the current request.
+- `order_result`: specialist order response text, or `None`.
 
 [`graphs/nodes.py`](langgraph/src/ai_agents_lab_langgraph/graphs/nodes.py) contains the node factories:
 
 1. **`supervisor`** — invokes the Groq model with the supervisor prompt and a bound `delegate_weather` tool schema.
 2. **`weather_agent`** — reads the model's weather tool call, invokes the shared weather client, asks the model to summarize successful data with the weather prompt, and appends a `ToolMessage`.
-3. **`supervisor_response`** — invokes the supervisor model again with the specialist result in the message history to create the final response.
+3. **`order_agent`** — reads the model's order route call and runs bound order-management tools until the specialist produces a final response.
+4. **`supervisor_response`** — invokes the supervisor model again with the specialist result in the message history to create the final response.
 
 [`graphs/workflow.py`](langgraph/src/ai_agents_lab_langgraph/graphs/workflow.py) builds and compiles the graph:
 
@@ -322,6 +342,8 @@ flowchart TD
 ```
 
 `delegate_weather` in [`tools/weather_routing.py`](langgraph/src/ai_agents_lab_langgraph/tools/weather_routing.py) provides a model-facing tool name, description, and arguments. The graph binds that schema to the supervisor model. The graph does **not** use a generic `ToolNode` to execute this function: `route_after_supervisor` inspects the returned `AIMessage.tool_calls`, the `weather_agent` graph node performs the weather lookup, and that node adds a matching `ToolMessage` to the state. This explicit route makes the specialist path visible in the graph.
+
+Order requests use the same explicit-routing pattern. [`tools/order_routing.py`](langgraph/src/ai_agents_lab_langgraph/tools/order_routing.py) defines `delegate_order`, [`tools/order_api.py`](langgraph/src/ai_agents_lab_langgraph/tools/order_api.py) provides the LangChain order-management tools, and [`prompts/order_prompt.py`](langgraph/src/ai_agents_lab_langgraph/prompts/order_prompt.py) guides specialist behavior. The `order_agent` node executes those tools and records `order_agent_used` and the specialist result in graph state.
 
 ### Compilation and checkpointing
 
@@ -363,6 +385,8 @@ These are not competing user experiences; they are two ways to build the same ap
 - [`config/settings.py`](common/src/ai_agents_lab_common/config/settings.py): Groq API key, model ID, and base URL.
 - [`schemas/chat.py`](common/src/ai_agents_lab_common/schemas/chat.py): validated chat request and response models, including execution metadata.
 - [`schemas/weather.py`](common/src/ai_agents_lab_common/schemas/weather.py): Pydantic models for resolved locations, current conditions, and lookup status.
+- [`data/orders.json`](common/src/ai_agents_lab_common/data/orders.json): JSON-backed order records.
+- [`services/order_service.py`](common/src/ai_agents_lab_common/services/order_service.py): load, retrieve, cancel, and update order records.
 - [`services/weather_client.py`](common/src/ai_agents_lab_common/services/weather_client.py): Open-Meteo geocoding and current-weather requests.
 
 Keeping these contracts and integrations shared means both frameworks use the same provider logic and compatible API shapes. Framework-specific prompts, Strands Agent objects, LangGraph state/nodes, and checkpointers remain in their own packages because they depend on their respective frameworks and orchestration patterns.
@@ -390,6 +414,7 @@ The model-backed agents/graph are initialized lazily by the services when their 
 | `GET` | `/api/v1/strands/agents` | List Strands agents |
 | `POST` | `/api/v1/langgraph/chat` | Send a message to the LangGraph supervisor |
 | `GET` | `/api/v1/agents` | List available frameworks and their agents |
+| `GET` | `/api/v1/orders` | Return orders for the Order Agent and frontend modal |
 
 There is no `/api/v1/langgraph/agents` route. The cross-framework discovery route is `/api/v1/agents`.
 
@@ -424,6 +449,8 @@ The page:
 - Sends `POST /api/v1/${framework}/chat` to the `NEXT_PUBLIC_API_BASE_URL` backend.
 - Sends only the latest message and that framework's thread ID; the server-side agent/checkpointer supplies prior context.
 - Displays a loading indicator, API/validation errors, assistant Markdown, and the Weather Agent badge when `metadata.weather_agent_used` is true.
+- Displays the Order Agent badge when `metadata.order_agent_used` is true.
+- Provides **View orders** to open a modal populated from `GET /api/v1/orders`.
 - Disables framework switching and reset while a request is running.
 - Clears both framework conversations and IDs when **New conversation** is selected.
 

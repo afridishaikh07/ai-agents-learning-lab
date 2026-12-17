@@ -32,6 +32,19 @@ type FrameworkChatResponse = {
   };
 };
 
+type Order = {
+  order_id: string;
+  customer_id: string;
+  customer_name: string;
+  email?: string;
+  products?: Array<{ name: string; quantity: number; unit_price: number }>;
+  total_amount?: number;
+  currency?: string;
+  status?: string;
+  payment_status?: string;
+  estimated_delivery?: string | null;
+};
+
 const FRAMEWORKS: { id: Framework; label: string }[] = [
   { id: "strands", label: "Strands" },
   { id: "langgraph", label: "LangGraph" },
@@ -82,6 +95,10 @@ export default function Home() {
   const [draft, setDraft] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [isOrdersLoading, setIsOrdersLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeConversation = conversations[framework];
   const { messages, threadId } = activeConversation;
@@ -94,6 +111,54 @@ export default function Home() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  useEffect(() => {
+    if (!isOrdersOpen) {
+      return;
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOrdersOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isOrdersOpen]);
+
+  async function openOrdersModal() {
+    setIsOrdersOpen(true);
+    setOrdersError(null);
+    setIsOrdersLoading(true);
+
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+      if (!apiBaseUrl) {
+        throw new Error("Set NEXT_PUBLIC_API_BASE_URL to connect to the API.");
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/v1/orders`);
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(getApiError(payload) ?? "Could not load orders.");
+      }
+      if (
+        !isRecord(payload) ||
+        !Array.isArray(payload.orders)
+      ) {
+        throw new Error("The API returned an invalid orders response.");
+      }
+
+      setOrders(payload.orders as Order[]);
+    } catch (requestError) {
+      setOrdersError(
+        requestError instanceof Error ? requestError.message : "Could not load orders.",
+      );
+    } finally {
+      setIsOrdersLoading(false);
+    }
+  }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,7 +266,7 @@ export default function Home() {
             </span>
             <span>
               <span className="block text-sm font-semibold tracking-tight">AI Agents Lab</span>
-              <span className="block text-xs text-slate-500">Multi-agent weather demo</span>
+              <span className="block text-xs text-slate-500">Multi-agent weather and order demo</span>
             </span>
           </Link>
           <div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 sm:flex">
@@ -221,7 +286,7 @@ export default function Home() {
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
                 General questions get a direct answer. Ask about current weather
-                in a city and the supervisor can hand it to its weather specialist.
+                or customer orders and the supervisor can route to a specialist.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -246,6 +311,13 @@ export default function Home() {
                   </button>
                 ))}
               </div>
+              <button
+                className="w-fit rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-800 transition hover:border-amber-400 hover:bg-amber-100"
+                type="button"
+                onClick={openOrdersModal}
+              >
+                View orders
+              </button>
               <button
                 className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 type="button"
@@ -294,10 +366,10 @@ export default function Home() {
                   What would you like to know?
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                  Try a general question, or ask for current weather in a city such as Mumbai.
+                  Try a general question, current weather, or an order request.
                 </p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  {["What is an AI agent?", "What is the weather in Mumbai?"].map((suggestion) => (
+                  {["What is an AI agent?", "What is the weather in Mumbai?", "Show order ORD-1001"].map((suggestion) => (
                     <button
                       className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
                       key={suggestion}
@@ -385,7 +457,7 @@ export default function Home() {
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="Ask a question or check the weather in a city…"
+                placeholder="Ask a question, check weather, or manage an order…"
                 rows={1}
                 value={draft}
               />
@@ -404,6 +476,95 @@ export default function Home() {
           </form>
         </section>
       </div>
+
+      {isOrdersOpen && (
+        <div
+          aria-labelledby="orders-modal-title"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsOrdersOpen(false);
+            }
+          }}
+          role="dialog"
+        >
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-950" id="orders-modal-title">
+                  Orders
+                </h2>
+                <p className="text-xs text-slate-500">Data used by the Order Agent</p>
+              </div>
+              <button
+                aria-label="Close orders"
+                className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100"
+                onClick={() => setIsOrdersOpen(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <div className="overflow-y-auto p-5">
+              {isOrdersLoading && (
+                <p className="text-sm text-slate-500">Loading orders…</p>
+              )}
+              {ordersError && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
+                  {ordersError}
+                </p>
+              )}
+              {!isOrdersLoading && !ordersError && (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {orders.map((order) => (
+                    <article className="rounded-xl border border-slate-200 p-4" key={order.order_id}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="font-semibold text-slate-900">{order.order_id}</h3>
+                          <p className="text-sm text-slate-600">{order.customer_name}</p>
+                        </div>
+                        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium capitalize text-slate-700">
+                          {order.status ?? "unknown"}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <dt className="text-slate-400">Customer</dt>
+                          <dd className="text-slate-700">{order.customer_id}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-400">Payment</dt>
+                          <dd className="text-slate-700">{order.payment_status ?? "—"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-400">Total</dt>
+                          <dd className="text-slate-700">
+                            {order.currency ?? ""} {order.total_amount?.toLocaleString() ?? "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-400">Delivery</dt>
+                          <dd className="text-slate-700">{order.estimated_delivery ?? "—"}</dd>
+                        </div>
+                      </dl>
+                      {order.products && order.products.length > 0 && (
+                        <ul className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                          {order.products.map((product) => (
+                            <li key={`${order.order_id}-${product.name}`}>
+                              {product.quantity}× {product.name}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

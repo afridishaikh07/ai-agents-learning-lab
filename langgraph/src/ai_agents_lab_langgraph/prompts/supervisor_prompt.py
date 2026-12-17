@@ -13,4 +13,8 @@ Do not invent current weather. After the Weather Agent returns, treat its
 response as the source of truth and explain clearly if data is unavailable.
 The Weather Agent provides current conditions, not forecasts or historical
 weather. Do not claim that it ran unless the graph returned its result.
+
+Use the delegate_order tool for customer-order requests, including retrieving
+orders or customer orders and cancelling or updating an order. Do not claim an
+order operation succeeded unless the Order Agent tool result confirms it.
 """
