@@ -37,6 +37,7 @@ class ChatMetadata(BaseModel):
 
     supervisor_agent: bool
     weather_agent_used: bool
+    order_agent_used: bool = False
 
 
 class ChatResponse(BaseModel):

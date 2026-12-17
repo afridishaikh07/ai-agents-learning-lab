@@ -216,7 +216,7 @@ Both chat endpoints accept the shared [`ChatRequest`](common/src/ai_agents_lab_c
 
 ```json
 {
-  "message": "What is the current weather in Anand, India?",
+  "message": "What is the current weather in Mumbai, India?",
   "thread_id": "optional-conversation-id"
 }
 ```
@@ -404,7 +404,7 @@ curl http://localhost:8000/api/v1/agents
 
 curl -X POST http://localhost:8000/api/v1/strands/chat \
   -H 'Content-Type: application/json' \
-  -d '{"message":"What is the current weather in Anand, India?"}'
+  -d '{"message":"What is the current weather in Mumbai, India?"}'
 
 curl -X POST http://localhost:8000/api/v1/langgraph/chat \
   -H 'Content-Type: application/json' \
@@ -603,7 +603,7 @@ Before production, address these implementation limits:
 | Chat returns `503` or says the agent is not configured | Check that `GROQ_API_KEY` is set in `backend/.env` and that Uvicorn was started with `--env-file backend/.env`. Restart after changing environment variables. |
 | Groq rejects the request or the model is unavailable | Check `GROQ_MODEL` against the models enabled for your Groq account. An empty value selects the configured default. Check provider status, API key validity, quotas, and rate limits. |
 | Weather is reported unavailable | Open-Meteo is a live external dependency. Check network access and try again. The shared client uses a 10-second timeout and returns an unavailable result rather than inventing conditions. |
-| Weather lookup asks you to clarify a location | Multiple geocoding results matched. Include a country or region, for example `Anand, India`. |
+| Weather lookup asks you to clarify a location | Multiple geocoding results matched. Include a country or region, for example `Mumbai, India`. |
 | Frontend says it cannot connect to the API | Confirm FastAPI is running, `NEXT_PUBLIC_API_BASE_URL` points to its origin, and the browser can reach that URL. Restart Next.js after changing `.env.local`. |
 | Browser console reports a CORS error | Set backend `FRONTEND_ORIGIN` to the exact frontend origin, including scheme and port. `localhost` and `127.0.0.1` are different origins. Restart FastAPI. |
 | Python imports fail or the wrong package is imported | Run `uv sync --all-packages` from the repository root and use the `uv run --package ai-agents-lab-api ...` backend command. Import package names are prefixed (`ai_agents_lab_langgraph`, `ai_agents_lab_strands`). |

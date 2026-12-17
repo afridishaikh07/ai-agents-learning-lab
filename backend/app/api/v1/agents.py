@@ -32,6 +32,11 @@ def list_available_frameworks() -> FrameworkDiscoveryResponse:
                         role="specialist",
                         description="Retrieves and summarizes current city weather.",
                     ),
+                    AgentDescriptor(
+                        id="order_agent",
+                        role="specialist",
+                        description="Manages customer orders and updates their status.",
+                    ),
                 ],
             ),
             FrameworkAgents(

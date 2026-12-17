@@ -11,6 +11,7 @@ type ChatMessage = {
   role: "user" | "assistant";
   text: string;
   weatherAgentUsed?: boolean;
+  orderAgentUsed?: boolean;
 };
 
 type Conversation = {
@@ -27,6 +28,7 @@ type FrameworkChatResponse = {
   metadata: {
     supervisor_agent: boolean;
     weather_agent_used: boolean;
+    order_agent_used: boolean;
   };
 };
 
@@ -59,7 +61,8 @@ function isChatResponse(
     typeof value.response === "string" &&
     typeof value.thread_id === "string" &&
     typeof value.metadata.supervisor_agent === "boolean" &&
-    typeof value.metadata.weather_agent_used === "boolean"
+    typeof value.metadata.weather_agent_used === "boolean" &&
+    typeof value.metadata.order_agent_used === "boolean"
   );
 }
 
@@ -157,6 +160,7 @@ export default function Home() {
               role: "assistant",
               text: payload.response,
               weatherAgentUsed: payload.metadata.weather_agent_used,
+              orderAgentUsed: payload.metadata.order_agent_used,
             },
           ],
         },
@@ -220,38 +224,37 @@ export default function Home() {
                 in a city and the supervisor can hand it to its weather specialist.
               </p>
             </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <div
-                  aria-label="Select framework"
-                  className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
-                  role="group"
-                >
-                  {FRAMEWORKS.map((option) => (
-                    <button
-                      aria-pressed={framework === option.id}
-                      className={`rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${
-                        framework === option.id
-                          ? "bg-indigo-600 text-white shadow-sm"
-                          : "text-slate-600 hover:bg-slate-100"
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                aria-label="Select framework"
+                className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
+                role="group"
+              >
+                {FRAMEWORKS.map((option) => (
+                  <button
+                    aria-pressed={framework === option.id}
+                    className={`rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${framework === option.id
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100"
                       }`}
-                      disabled={isLoading}
-                      key={option.id}
-                      onClick={() => selectFramework(option.id)}
-                      type="button"
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  type="button"
-                  onClick={startNewConversation}
-                  disabled={isLoading || !hasAnyConversation}
-                >
-                  New conversation
-                </button>
+                    disabled={isLoading}
+                    key={option.id}
+                    onClick={() => selectFramework(option.id)}
+                    type="button"
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
+              <button
+                className="w-fit rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                type="button"
+                onClick={startNewConversation}
+                disabled={isLoading || !hasAnyConversation}
+              >
+                New conversation
+              </button>
+            </div>
           </div>
         </section>
 
@@ -291,10 +294,10 @@ export default function Home() {
                   What would you like to know?
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                  Try a general question, or ask for current weather in a city such as Anand.
+                  Try a general question, or ask for current weather in a city such as Mumbai.
                 </p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  {["What is an AI agent?", "What is the weather in Anand?"].map((suggestion) => (
+                  {["What is an AI agent?", "What is the weather in Mumbai?"].map((suggestion) => (
                     <button
                       className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
                       key={suggestion}
@@ -325,10 +328,20 @@ export default function Home() {
                         {message.text}
                       </p>
                     )}
-                    {message.role === "assistant" && message.weatherAgentUsed && (
-                      <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-800">
-                        <span aria-hidden="true">☁</span>
-                        Weather Agent used
+                    {message.role === "assistant" && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {message.weatherAgentUsed && (
+                          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-800">
+                            <span aria-hidden="true">☁</span>
+                            Weather Agent used
+                          </div>
+                        )}
+                        {message.orderAgentUsed && (
+                          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-800">
+                            <span aria-hidden="true">📦</span>
+                            Order Agent used
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

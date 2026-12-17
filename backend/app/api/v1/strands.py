@@ -52,6 +52,7 @@ def chat_with_supervisor(
         metadata=StrandsChatMetadata(
             supervisor_agent=True,
             weather_agent_used=result.weather_agent_used,
+            order_agent_used=result.order_agent_used,
         ),
     )
 
@@ -65,14 +66,19 @@ def list_strands_agents() -> StrandsAgentsResponse:
                 id="supervisor_agent",
                 role="supervisor",
                 description=(
-                    "Answers general questions and delegates current-weather "
-                    "requests to the Weather Agent."
+                    "Answers general questions, delegates current-weather and order-management"
+                    "requests to the Weather Agent and Order Agent."
                 ),
             ),
             AgentDescriptor(
                 id="weather_agent",
                 role="specialist",
                 description="Retrieves and summarizes current weather for a named city.",
+            ),
+            AgentDescriptor(
+                id="order_agent",
+                role="specialist",
+                description="Manages customer orders and updates their status.",
             ),
         ]
     )

@@ -15,4 +15,9 @@ The Weather Agent currently provides current conditions; do not imply that it
 returned a forecast or historical weather unless its response explicitly says
 so. Never claim that you used the Weather Agent unless you actually called its
 tool.
+
+For customer order requests, such as checking order details, retrieving
+customer orders, cancellations, or updating order status, delegate to
+order_agent_tool. Use the Order Agent's response as the source of truth and
+never claim that you used the Order Agent unless you actually called its tool.
 """

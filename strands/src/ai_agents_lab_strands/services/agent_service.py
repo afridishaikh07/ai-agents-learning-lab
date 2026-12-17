@@ -21,6 +21,7 @@ class AgentChatResult:
 
     response: str
     weather_agent_used: bool
+    order_agent_used: bool
 
 
 @dataclass
@@ -43,7 +44,10 @@ class StrandsAgentService:
         """Run one user turn with the Supervisor associated with a thread."""
         session = self._get_or_create_session(thread_id)
         with session.lock:
-            invocation_state: dict[str, object] = {"weather_agent_used": False}
+            invocation_state: dict[str, object] = {
+                "weather_agent_used": False,
+                "order_agent_used": False,
+            }
             try:
                 result = session.agent(message, invocation_state=invocation_state)
             except Exception as error:
@@ -56,6 +60,7 @@ class StrandsAgentService:
             return AgentChatResult(
                 response=response,
                 weather_agent_used=invocation_state["weather_agent_used"] is True,
+                order_agent_used=invocation_state["order_agent_used"] is True,
             )
 
     def close(self) -> None:
